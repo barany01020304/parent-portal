@@ -50,10 +50,19 @@
   }
 
   /* ---------- reading the public sheet ---------- */
-  var jsonpSeq = 0;
-  function gviz(sheetName){
+  function gvizUrl(sheetName){
+    return 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json&sheet=' +
+           encodeURIComponent(sheetName) + '&headers=1&_=' + Date.now();
+  }
+  function parseGvizText(text){
+    var i = text.indexOf('{');
+    var j = text.lastIndexOf('}');
+    if (i < 0 || j <= i) throw new Error('bad payload');
+    return JSON.parse(text.slice(i, j + 1));
+  }
+  function gvizJsonp(sheetName){
     return new Promise(function(resolve, reject){
-      var cb = '__gviz_cb_' + (++jsonpSeq) + '_' + Math.random().toString(36).slice(2,7);
+      var cb = '__gviz_cb_' + Math.random().toString(36).slice(2,9);
       var done = false;
       var timer = setTimeout(function(){ finish(); reject(new Error('timeout')); }, 20000);
       function finish(){
@@ -68,6 +77,15 @@
       s.onerror = function(){ finish(); reject(new Error('network')); };
       document.head.appendChild(s);
     });
+  }
+  function gviz(sheetName){
+    return fetch(gvizUrl(sheetName), { mode: 'cors', cache: 'no-store', credentials: 'omit' })
+      .then(function(res){
+        if (!res.ok) throw new Error('http ' + res.status);
+        return res.text();
+      })
+      .then(parseGvizText)
+      .catch(function(){ return gvizJsonp(sheetName); });
   }
   function tableOf(resp){
     var t = (resp && resp.table) || {};
